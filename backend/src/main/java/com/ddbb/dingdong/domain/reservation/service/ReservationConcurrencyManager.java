@@ -7,6 +7,7 @@ import com.ddbb.dingdong.domain.transportation.repository.projection.BusSchedule
 import com.ddbb.dingdong.domain.transportation.service.BusErrors;
 import com.ddbb.dingdong.infrastructure.cache.SimpleCache;
 import com.ddbb.dingdong.infrastructure.lock.StoppableSemaphore;
+import com.ddbb.dingdong.infrastructure.stress.metrics.ReservationStressInvariantMonitor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -20,8 +21,10 @@ import java.util.List;
 @Component
 @RequiredArgsConstructor
 public class ReservationConcurrencyManager {
+    private static final int BUS_CAPACITY = 15;
     private final SimpleCache cache;
     private final BusScheduleQueryRepository busScheduleQueryRepository;
+    private final ReservationStressInvariantMonitor invariantMonitor;
     private static final int EXPIRATION_TIME_MINUTES = 5;
     private static final int EXPIRATION_TIME_DAYS = 2;
     
@@ -32,18 +35,28 @@ public class ReservationConcurrencyManager {
     protected void init() {
         List<BusScheduleIdAndReservedSeatsProjection> projections = busScheduleQueryRepository.queryReadyBusSchedules();
         for (BusScheduleIdAndReservedSeatsProjection projection : projections) {
-            cache.put(String.format(CACHE_ID_BUS_SCHEDULE + ":%d", projection.getBusScheduleId()), new StoppableSemaphore(15 - projection.getReservedSeats(), true), Duration.ofDays(EXPIRATION_TIME_DAYS));
+            int remainingSeats = BUS_CAPACITY - projection.getReservedSeats();
+            cache.put(String.format(CACHE_ID_BUS_SCHEDULE + ":%d", projection.getBusScheduleId()), new StoppableSemaphore(remainingSeats, true), Duration.ofDays(EXPIRATION_TIME_DAYS));
+            invariantMonitor.registerSchedule(projection.getBusScheduleId(), BUS_CAPACITY, projection.getReservedSeats(), remainingSeats);
         }
     }
 
     public void initReservationData(BusSchedule busSchedule) {
         cache.put(String.format(CACHE_ID_BUS_SCHEDULE + ":%d",busSchedule.getId()), new StoppableSemaphore(busSchedule.getRemainingSeats(), true), Duration.ofDays(EXPIRATION_TIME_DAYS));
+        invariantMonitor.registerSchedule(
+                busSchedule.getId(),
+                BUS_CAPACITY,
+                BUS_CAPACITY - busSchedule.getRemainingSeats(),
+                busSchedule.getRemainingSeats()
+        );
     }
 
     public void addUserToTimeLimitCache(Long userId, Long busScheduleId) {
-        cache.put(String.format(CACHE_ID_USER + ":%d", userId), busScheduleId, () -> {
-            releaseSemaphore(busScheduleId);
-        }, Duration.ofMinutes(EXPIRATION_TIME_MINUTES));
+        Long previousBusScheduleId = getUserInCache(userId);
+        cache.put(String.format(CACHE_ID_USER + ":%d", userId), busScheduleId, () -> expireReservationWindow(busScheduleId), Duration.ofMinutes(EXPIRATION_TIME_MINUTES));
+        if (previousBusScheduleId == null) {
+            invariantMonitor.recordTokenIssued(busScheduleId, getRemainingSeats(busScheduleId));
+        }
     }
 
     public boolean acquireSemaphore(Long userId, Long busScheduleId) {
@@ -72,6 +85,7 @@ public class ReservationConcurrencyManager {
         StoppableSemaphore semaphore = (StoppableSemaphore) cache.get(String.format(CACHE_ID_BUS_SCHEDULE + ":%d", busScheduleId));
         if (semaphore != null) {
             semaphore.release();
+            invariantMonitor.recordSemaphoreReleased(busScheduleId, semaphore.availablePermits());
         }
     }
 
@@ -88,6 +102,14 @@ public class ReservationConcurrencyManager {
     }
 
     public Long removeUser(Long userId) {
+        Long removedBusScheduleId = removeUserWithoutMetrics(userId);
+        if (removedBusScheduleId != null) {
+            invariantMonitor.recordInFlightAbandoned(removedBusScheduleId);
+        }
+        return removedBusScheduleId;
+    }
+
+    public Long removeUserWithoutMetrics(Long userId) {
         Object value = cache.remove(String.format(CACHE_ID_USER + ":%d", userId));
         if (value != null) return (Long) value;
         return null;
@@ -105,6 +127,12 @@ public class ReservationConcurrencyManager {
 
     public void removeSemaphore(Long busScheduleId) {
         cache.remove(String.format(CACHE_ID_BUS_SCHEDULE + ":%d", busScheduleId));
+        invariantMonitor.recordSemaphoreReleased(busScheduleId, 0);
+    }
+
+    public void removeSemaphoreSilently(Long busScheduleId) {
+        cache.remove(String.format(CACHE_ID_BUS_SCHEDULE + ":%d", busScheduleId));
+        invariantMonitor.unregisterSchedule(busScheduleId);
     }
 
     public int getRemainingSeats(Long busScheduleId) {
@@ -112,4 +140,18 @@ public class ReservationConcurrencyManager {
         return semaphore.availablePermits();
     }
 
+    public Integer getRemainingSeatsOrNull(Long busScheduleId) {
+        StoppableSemaphore semaphore = (StoppableSemaphore) cache.get(String.format(CACHE_ID_BUS_SCHEDULE + ":%d", busScheduleId));
+        return semaphore == null ? null : semaphore.availablePermits();
+    }
+
+    private void expireReservationWindow(Long busScheduleId) {
+        StoppableSemaphore semaphore = (StoppableSemaphore) cache.get(String.format(CACHE_ID_BUS_SCHEDULE + ":%d", busScheduleId));
+        if (semaphore == null) {
+            invariantMonitor.recordReservationExpired(busScheduleId, 0);
+            return;
+        }
+        semaphore.release();
+        invariantMonitor.recordReservationExpired(busScheduleId, semaphore.availablePermits());
+    }
 }

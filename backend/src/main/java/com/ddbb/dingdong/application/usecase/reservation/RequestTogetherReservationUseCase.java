@@ -13,6 +13,7 @@ import com.ddbb.dingdong.domain.transportation.entity.BusStop;
 import com.ddbb.dingdong.domain.transportation.repository.BusScheduleRepository;
 import com.ddbb.dingdong.domain.transportation.service.BusErrors;
 import com.ddbb.dingdong.infrastructure.auth.encrypt.token.TokenManager;
+import com.ddbb.dingdong.infrastructure.stress.metrics.ReservationStressTelemetry;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -30,9 +31,11 @@ public class RequestTogetherReservationUseCase implements UseCase<RequestTogethe
     private final ReservationManagement reservationManagement;
     private final BusScheduleRepository busScheduleRepository;
     private final BusStopRepository busStopRepository;
+    private final ReservationStressTelemetry stressTelemetry;
 
     @Override
     public Result execute(Param param) {
+        long startedAtNanos = System.nanoTime();
         param.validate();
         LocalDateTime hopeTime = extractTimeFromBusSchedule(param);
         checkHasDuplicatedReservation(param.userId, hopeTime);
@@ -42,11 +45,24 @@ public class RequestTogetherReservationUseCase implements UseCase<RequestTogethe
             acquired = acquireSemaphore(param.userId, param.busScheduleId);
             String token = generateToken(param);
             addUserToTimeLimitCache(param.userId, param.busScheduleId);
+            stressTelemetry.recordRequestSuccess(
+                    param.userId,
+                    param.busScheduleId,
+                    reservationConcurrencyManager.getRemainingSeats(param.busScheduleId),
+                    startedAtNanos
+            );
             return new Result(token);
         } catch (Exception e) {
             if (acquired && !(e.getMessage().equals(BusErrors.NO_SEATS.toException().getMessage()))) {
                 releaseSemaphore(param.busScheduleId);
             }
+            stressTelemetry.recordRequestFailure(
+                    param.userId,
+                    param.busScheduleId,
+                    reservationConcurrencyManager.getRemainingSeatsOrNull(param.busScheduleId),
+                    startedAtNanos,
+                    e
+            );
             throw e;
         }
     }

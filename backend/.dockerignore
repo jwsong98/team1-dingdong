@@ -1,0 +1,8 @@
+.gradle
+build
+.idea
+.database
+.deploy/.env
+src/main/resources/application-local.yml
+src/test/resources
+*.iml

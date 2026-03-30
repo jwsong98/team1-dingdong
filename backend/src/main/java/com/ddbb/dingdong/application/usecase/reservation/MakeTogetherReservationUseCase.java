@@ -17,6 +17,8 @@ import com.ddbb.dingdong.domain.transportation.entity.BusStop;
 import com.ddbb.dingdong.domain.transportation.entity.vo.OperationStatus;
 import com.ddbb.dingdong.domain.transportation.repository.BusScheduleRepository;
 import com.ddbb.dingdong.infrastructure.auth.encrypt.token.TokenManager;
+import com.ddbb.dingdong.infrastructure.stress.metrics.ReservationStressInvariantMonitor;
+import com.ddbb.dingdong.infrastructure.stress.metrics.ReservationStressTelemetry;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -34,17 +36,46 @@ public class MakeTogetherReservationUseCase implements UseCase<MakeTogetherReser
     private final BusStopRepository busStopRepository;
     private final TokenManager tokenManager;
     private final BusScheduleRepository busScheduleRepository;
+    private final ReservationStressTelemetry stressTelemetry;
+    private final ReservationStressInvariantMonitor invariantMonitor;
 
     @Transactional
     @Override
     public Void execute(Param param) {
-        validateToken(param);
-        checkHasDuplicatedReservation(param);
-        reserve(param);
-        pay(param);
-        saveToken(param);
-
-        return null;
+        long startedAtNanos = System.nanoTime();
+        long tokenAgeMs = tokenManager.estimateTokenAgeMillis(param.token);
+        boolean removedFromInflight = false;
+        Long busScheduleId = param.getReservationInfo().getBusScheduleId();
+        Long userId = param.getReservationInfo().getUserId();
+        try {
+            validateToken(param);
+            checkHasDuplicatedReservation(param);
+            removedFromInflight = reserve(param);
+            pay(param);
+            saveToken(param);
+            invariantMonitor.recordConfirmSuccess(param.token, busScheduleId);
+            stressTelemetry.recordConfirmSuccess(
+                    userId,
+                    busScheduleId,
+                    reservationConcurrencyManager.getRemainingSeatsOrNull(busScheduleId),
+                    tokenAgeMs,
+                    startedAtNanos
+            );
+            return null;
+        } catch (Exception e) {
+            if (removedFromInflight) {
+                invariantMonitor.recordInFlightAbandoned(busScheduleId);
+            }
+            stressTelemetry.recordConfirmFailure(
+                    userId,
+                    busScheduleId,
+                    reservationConcurrencyManager.getRemainingSeatsOrNull(busScheduleId),
+                    tokenAgeMs,
+                    startedAtNanos,
+                    e
+            );
+            throw e;
+        }
     }
 
     private void saveToken(Param param) {
@@ -77,7 +108,7 @@ public class MakeTogetherReservationUseCase implements UseCase<MakeTogetherReser
         paymentManagement.pay(param.getReservationInfo().userId, 1);
     }
 
-    private void reserve(Param param) {
+    private boolean reserve(Param param) {
         Long userId = param.reservationInfo.userId;
         Long busStopId = param.reservationInfo.getBusStopId();
         Long busScheduleId = param.reservationInfo.getBusScheduleId();
@@ -121,7 +152,8 @@ public class MakeTogetherReservationUseCase implements UseCase<MakeTogetherReser
         reservation.issueTicket(ticket);
 
         reservationManagement.reserve(reservation);
-        reservationConcurrencyManager.removeUser(userId);
+        reservationConcurrencyManager.removeUserWithoutMetrics(userId);
+        return true;
     }
 
     private Reservation makeReservation(BusSchedule busSchedule, Long userId) {

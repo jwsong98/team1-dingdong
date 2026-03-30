@@ -24,3 +24,5 @@ dist-ssr
 *.sw?
 
 .env
+stress/reports/*.json
+stress/reports/*.md

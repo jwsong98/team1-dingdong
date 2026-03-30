@@ -1,0 +1,213 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": false,
+  "graphTooltip": 0,
+  "panels": [
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dingdong-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(dingdong_reservation_request_latency_seconds_bucket[1m])) by (le))",
+          "legendFormat": "request p95",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(dingdong_reservation_request_latency_seconds_bucket[1m])) by (le))",
+          "legendFormat": "request p99",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(dingdong_reservation_confirm_latency_seconds_bucket[1m])) by (le))",
+          "legendFormat": "confirm p95",
+          "refId": "C"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(dingdong_reservation_confirm_latency_seconds_bucket[1m])) by (le))",
+          "legendFormat": "confirm p99",
+          "refId": "D"
+        }
+      ],
+      "title": "Request / Confirm Latency",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dingdong-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (resultCode) (increase(dingdong_reservation_request_outcome_total[$__range]))",
+          "legendFormat": "request {{resultCode}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (resultCode) (increase(dingdong_reservation_confirm_outcome_total[$__range]))",
+          "legendFormat": "confirm {{resultCode}}",
+          "refId": "B"
+        }
+      ],
+      "title": "Outcome Distribution",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dingdong-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "id": 3,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "expr": "hikaricp_connections_active",
+          "legendFormat": "hikari active",
+          "refId": "A"
+        },
+        {
+          "expr": "hikaricp_connections_pending",
+          "legendFormat": "hikari pending",
+          "refId": "B"
+        },
+        {
+          "expr": "jvm_threads_live_threads",
+          "legendFormat": "live threads",
+          "refId": "C"
+        },
+        {
+          "expr": "process_cpu_usage",
+          "legendFormat": "cpu usage",
+          "refId": "D"
+        }
+      ],
+      "title": "Hikari / JVM",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dingdong-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "expr": "increase(dingdong_reservation_invariant_overbooked_total[$__range])",
+          "legendFormat": "overbooked",
+          "refId": "A"
+        },
+        {
+          "expr": "increase(dingdong_reservation_invariant_duplicate_confirm_success_total[$__range])",
+          "legendFormat": "duplicate confirm success",
+          "refId": "B"
+        },
+        {
+          "expr": "increase(dingdong_reservation_invariant_seat_leak_total[$__range])",
+          "legendFormat": "seat leak",
+          "refId": "C"
+        },
+        {
+          "expr": "increase(dingdong_cache_ttl_expired_total[$__range])",
+          "legendFormat": "ttl expired",
+          "refId": "D"
+        }
+      ],
+      "title": "Invariant Violations",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": [
+    "stress",
+    "reservation"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "title": "Dingdong Reservation Stress",
+  "uid": "dingdong-reservation-stress",
+  "version": 1
+}

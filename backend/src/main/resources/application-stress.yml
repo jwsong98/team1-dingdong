@@ -1,0 +1,89 @@
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${STRESS_DB_HOST:mysql}:${STRESS_DB_PORT:3306}/${STRESS_DB_NAME:dingdong_stress}?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    username: ${STRESS_DB_USERNAME:root}
+    password: ${STRESS_DB_PASSWORD:1234}
+    hikari:
+      maximum-pool-size: ${STRESS_DB_POOL_SIZE:64}
+      minimum-idle: ${STRESS_DB_POOL_SIZE:16}
+      idle-timeout: 30000
+      max-lifetime: 1800000
+      connection-timeout: 30000
+  jpa:
+    database-platform: org.hibernate.dialect.MySQL8Dialect
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      cookie:
+        domain: ${CLIENT_ADDRESS:localhost}
+        same-site: strict
+        path: /
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+
+cache:
+  cleanupIntervalMinutes: 1
+
+client:
+  schema: ${CLIENT_SCHEMA:http}
+  ip: ${CLIENT_ADDRESS:localhost}
+  port: ${CLIENT_PORT:5173}
+
+api:
+  tmap:
+    base-url: https://apis.openapi.sk.com/tmap
+    endpoint:
+      route-optimization-20: /routes/routeOptimization20
+    apikeys:
+      - ${STRESS_TMAP_API_KEY:stress-dummy-key}
+
+fcm:
+  enabled: false
+  renotify: false
+  silent: true
+  requireInteraction: false
+  link: http://localhost:5173
+  image: https://example.com/stress.png
+  icon: https://example.com/stress.png
+  badge: https://example.com/stress.png
+  message:
+    allocate:
+      success:
+        title: stress allocate success
+        content: stress allocate success
+      fail:
+        title: stress allocate fail
+        content: stress allocate fail
+    bus:
+      start:
+        title: stress bus start
+
+security:
+  secret:
+    aes: ${AES_SECRET:0123456789ABCDEF}
+
+stress:
+  seed:
+    profile: ${STRESS_SEED_PROFILE:peak}
+    reset: ${STRESS_SEED_RESET:true}
+    random-seed: ${STRESS_SEED_RANDOM_SEED:20260330}
+  report:
+    output-dir: ${STRESS_REPORT_OUTPUT_DIR:build/stress/reports}
+  target:
+    hot-schedule-ratio: ${STRESS_TARGET_HOT_SCHEDULE_RATIO:0.65}

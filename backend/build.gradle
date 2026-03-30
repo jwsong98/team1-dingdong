@@ -28,12 +28,14 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'io.micrometer:micrometer-registry-prometheus'
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
     // 클러스터링 관련
     implementation 'de.lmu.ifi.dbs.elki:elki:0.7.5'
     // JSON
     implementation 'com.google.code.gson:gson:2.10.1'
+    implementation 'net.datafaker:datafaker:2.4.2'
     // Swagger
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.4'
     // FCM SDK

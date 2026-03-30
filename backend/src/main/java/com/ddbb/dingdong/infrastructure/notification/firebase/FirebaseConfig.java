@@ -5,6 +5,7 @@ import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -12,6 +13,7 @@ import java.io.IOException;
 
 @Slf4j
 @Configuration
+@ConditionalOnProperty(name = "fcm.enabled", havingValue = "true", matchIfMissing = true)
 public class FirebaseConfig {
     @Bean
     public FirebaseApp initFirebaseApp() throws IOException {

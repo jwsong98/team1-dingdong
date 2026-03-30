@@ -1,0 +1,34 @@
+{
+  "profile": "peak",
+  "randomSeed": 20260330,
+  "hotScheduleRatio": 0.65,
+  "defaultPassword": "StressPass!123",
+  "generatedAt": "2026-03-30T00:00:00",
+  "schedules": [
+    {
+      "schoolId": 1,
+      "busScheduleId": 1,
+      "busStopIds": [11, 12, 13],
+      "hotBusStopIds": [11, 12],
+      "expectedSeats": 15,
+      "preReservedSeats": 3,
+      "hot": true
+    }
+  ],
+  "users": [
+    {
+      "email": "stress_peak_load_0001@dingdong.local",
+      "schoolId": 1,
+      "busScheduleId": 1,
+      "busStopId": 11,
+      "expectedSeats": 15
+    },
+    {
+      "email": "stress_peak_load_0002@dingdong.local",
+      "schoolId": 1,
+      "busScheduleId": 1,
+      "busStopId": 12,
+      "expectedSeats": 15
+    }
+  ]
+}

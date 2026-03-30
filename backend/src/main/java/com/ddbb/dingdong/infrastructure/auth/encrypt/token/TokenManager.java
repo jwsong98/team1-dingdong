@@ -71,4 +71,19 @@ public class TokenManager {
     public void saveToken(String token) {
         tokenRepository.save(token);
     }
+
+    public long estimateTokenAgeMillis(String token) {
+        try {
+            String decryptedData = aesEncoder.decrypt(token);
+            String[] parts = decryptedData.split("\\" + DELIMITER);
+            if (parts.length != 2) {
+                return -1L;
+            }
+            LocalDateTime expiredAt = LocalDateTime.parse(parts[1], FORMATTER);
+            LocalDateTime issuedAt = expiredAt.minusMinutes(5);
+            return Math.max(0L, java.time.Duration.between(issuedAt, LocalDateTime.now()).toMillis());
+        } catch (Exception e) {
+            return -1L;
+        }
+    }
 }
